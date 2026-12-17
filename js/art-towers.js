@@ -307,7 +307,7 @@ TD.ART_BUILD = function (A) {
     const img = TD.ASSETS && TD.ASSETS.getEnvironment('tree' + (seed % 4));
     if (img) {
       const w = 64 * s;
-      const h = img.naturalHeight / img.naturalWidth * w;
+      const h = (img.naturalHeight || img.height) / (img.naturalWidth || img.width) * w;
       ctx.drawImage(img, x - w / 2, y - h + 10 * s, w, h);
       return;
     }
@@ -318,7 +318,7 @@ TD.ART_BUILD = function (A) {
     const img = TD.ASSETS && TD.ASSETS.getEnvironment('rock' + seed);
     if (img) {
       const w = 48 * s;
-      const h = img.naturalHeight / img.naturalWidth * w;
+      const h = (img.naturalHeight || img.height) / (img.naturalWidth || img.width) * w;
       ctx.drawImage(img, x - w / 2, y - h + 8 * s, w, h);
       return;
     }

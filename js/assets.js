@@ -52,6 +52,34 @@ TD.ASSETS = (function () {
     });
   }
 
+  let atlasImage = null;
+  const atlasBitmaps = {};
+  function loadAtlasImage() {
+    if (!TD.ASSET_ATLAS) return Promise.resolve(null);
+    if (atlasImage) return Promise.resolve(atlasImage);
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { atlasImage = img; resolve(img); };
+      img.onerror = function () { reject(new Error(TD.ASSET_ATLAS.image)); };
+      img.src = TD.ASSET_ATLAS.image;
+    }).catch(function () { return null; });
+  }
+  function loadFromAtlas(key, src) {
+    const region = TD.ASSET_ATLAS && TD.ASSET_ATLAS.regions[src];
+    if (!region || !atlasImage) return loadImage(key, src);
+    if (atlasBitmaps[src]) {
+      images[key] = atlasBitmaps[src];
+      return Promise.resolve(atlasBitmaps[src]);
+    }
+    const c = document.createElement('canvas');
+    c.width = region.w; c.height = region.h;
+    const g = c.getContext('2d');
+    g.drawImage(atlasImage, region.x, region.y, region.w, region.h, 0, 0, region.w, region.h);
+    atlasBitmaps[src] = c;
+    images[key] = c;
+    return Promise.resolve(c);
+  }
+
   const criticalKeys = Object.keys(defs).filter(function (key) { return key.indexOf('anim:') !== 0; });
   const deferredKeys = Object.keys(defs).filter(function (key) { return key.indexOf('anim:') === 0; });
 
@@ -60,7 +88,13 @@ TD.ASSETS = (function () {
       return loadImage(key, defs[key]).catch(function () { images[key] = null; });
     }));
   }
-  function loadCritical() { return loadKeys(criticalKeys); }
+  function loadCritical() {
+    return loadAtlasImage().then(function () {
+      return Promise.all(criticalKeys.map(function (key) {
+        return loadFromAtlas(key, defs[key]).catch(function () { images[key] = null; });
+      }));
+    });
+  }
   function loadRemaining() { return loadKeys(deferredKeys); }
   function load() { return loadKeys(Object.keys(defs)); }
 
