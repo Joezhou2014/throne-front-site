@@ -57,14 +57,41 @@ TD.ASSETS = (function () {
   let starterAtlasImage = null;
   const starterBitmaps = {};
 
+  function isGitHubPagesHost() {
+    return typeof location === 'object' && !!location.hostname && location.hostname.endsWith('github.io');
+  }
+  function imagePromise(src) {
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error(src)); };
+      img.src = src;
+    });
+  }
+  function loadPreferredImage(meta) {
+    const urls = [];
+    if (isGitHubPagesHost() && meta.cdnImage) {
+      urls.push(meta.cdnImage);
+      if (meta.gcoreImage) urls.push(meta.gcoreImage);
+    }
+    urls.push(meta.image);
+    return new Promise(function (resolve, reject) {
+      let remaining = urls.length;
+      if (!remaining) { reject(new Error('No image source')); return; }
+      urls.forEach(function (src) {
+        imagePromise(src).then(resolve).catch(function () {
+          remaining--;
+          if (!remaining) reject(new Error('All image sources failed'));
+        });
+      });
+    });
+  }
   function loadAtlasImage() {
     if (!TD.ASSET_ATLAS) return Promise.resolve(null);
     if (atlasImage) return Promise.resolve(atlasImage);
-    return new Promise(function (resolve, reject) {
-      const img = new Image();
-      img.onload = function () { atlasImage = img; resolve(img); };
-      img.onerror = function () { reject(new Error(TD.ASSET_ATLAS.image)); };
-      img.src = TD.ASSET_ATLAS.image;
+    return loadPreferredImage(TD.ASSET_ATLAS).then(function (img) {
+      atlasImage = img;
+      return img;
     }).catch(function () { return null; });
   }
   function loadFromAtlas(key, src) {
@@ -87,11 +114,9 @@ TD.ASSETS = (function () {
   function loadStarterAtlasImage() {
     if (!TD.ASSET_STARTER_ATLAS) return Promise.resolve(null);
     if (starterAtlasImage) return Promise.resolve(starterAtlasImage);
-    return new Promise(function (resolve, reject) {
-      const img = new Image();
-      img.onload = function () { starterAtlasImage = img; resolve(img); };
-      img.onerror = function () { reject(new Error(TD.ASSET_STARTER_ATLAS.image)); };
-      img.src = TD.ASSET_STARTER_ATLAS.image;
+    return loadPreferredImage(TD.ASSET_STARTER_ATLAS).then(function (img) {
+      starterAtlasImage = img;
+      return img;
     }).catch(function () { return null; });
   }
   function loadFromStarterAtlas(key, src) {
