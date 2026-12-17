@@ -54,6 +54,9 @@ TD.ASSETS = (function () {
 
   let atlasImage = null;
   const atlasBitmaps = {};
+  let starterAtlasImage = null;
+  const starterBitmaps = {};
+
   function loadAtlasImage() {
     if (!TD.ASSET_ATLAS) return Promise.resolve(null);
     if (atlasImage) return Promise.resolve(atlasImage);
@@ -80,23 +83,66 @@ TD.ASSETS = (function () {
     return Promise.resolve(c);
   }
 
+  /* Fast-start atlas: only the original art needed by the map screen and early waves. */
+  function loadStarterAtlasImage() {
+    if (!TD.ASSET_STARTER_ATLAS) return Promise.resolve(null);
+    if (starterAtlasImage) return Promise.resolve(starterAtlasImage);
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () { starterAtlasImage = img; resolve(img); };
+      img.onerror = function () { reject(new Error(TD.ASSET_STARTER_ATLAS.image)); };
+      img.src = TD.ASSET_STARTER_ATLAS.image;
+    }).catch(function () { return null; });
+  }
+  function loadFromStarterAtlas(key, src) {
+    const region = TD.ASSET_STARTER_ATLAS.regions[src];
+    if (!region || !starterAtlasImage) return Promise.resolve(null);
+    if (starterBitmaps[src]) {
+      images[key] = starterBitmaps[src];
+      return Promise.resolve(starterBitmaps[src]);
+    }
+    const c = document.createElement('canvas');
+    c.width = region.w; c.height = region.h;
+    const g = c.getContext('2d');
+    g.drawImage(starterAtlasImage, region.x, region.y, region.w, region.h, 0, 0, region.w, region.h);
+    starterBitmaps[src] = c;
+    images[key] = c;
+    return Promise.resolve(c);
+  }
+
   const criticalKeys = Object.keys(defs).filter(function (key) { return key.indexOf('anim:') !== 0; });
   const deferredKeys = Object.keys(defs).filter(function (key) { return key.indexOf('anim:') === 0; });
+  const starterKeys = criticalKeys.filter(function (key) {
+    return !!(TD.ASSET_STARTER_ATLAS && TD.ASSET_STARTER_ATLAS.regions[defs[key]]);
+  });
 
   function loadKeys(keys) {
     return Promise.all(keys.map(function (key) {
       return loadImage(key, defs[key]).catch(function () { images[key] = null; });
     }));
   }
-  function loadCritical() {
+  function loadAllCriticalFromAtlas() {
     return loadAtlasImage().then(function () {
       return Promise.all(criticalKeys.map(function (key) {
         return loadFromAtlas(key, defs[key]).catch(function () { images[key] = null; });
       }));
     });
   }
-  function loadRemaining() { return loadKeys(deferredKeys); }
-  function load() { return loadKeys(Object.keys(defs)); }
+  function loadCritical() {
+    return loadStarterAtlasImage().then(function (starter) {
+      if (starter) {
+        return Promise.all(starterKeys.map(function (key) {
+          return loadFromStarterAtlas(key, defs[key]).catch(function () { images[key] = null; });
+        }));
+      }
+      // If the fast-start atlas is unavailable, keep the old robust full-atlas gate.
+      return loadAllCriticalFromAtlas();
+    });
+  }
+  function loadRemaining() {
+    return loadAllCriticalFromAtlas().then(function () { return loadKeys(deferredKeys); });
+  }
+    function load() { return loadKeys(Object.keys(defs)); }
 
   /* 粗替换：画一个接近 WC3 箭塔投射物的短箭。 */
   function arrowSprite() {
