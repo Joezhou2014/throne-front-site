@@ -70,23 +70,22 @@ TD.ASSETS = (function () {
   }
   function loadPreferredImage(meta) {
     const urls = [];
-    if (isGitHubPagesHost() && meta.cdnImage) {
-      urls.push(meta.cdnImage);
+    if (isGitHubPagesHost()) {
       if (meta.gcoreImage) urls.push(meta.gcoreImage);
+      if (meta.cdnImage) urls.push(meta.cdnImage);
     }
     urls.push(meta.image);
-    return new Promise(function (resolve, reject) {
-      let remaining = urls.length;
-      if (!remaining) { reject(new Error('No image source')); return; }
-      urls.forEach(function (src) {
-        imagePromise(src).then(resolve).catch(function () {
-          remaining--;
-          if (!remaining) reject(new Error('All image sources failed'));
-        });
+    let index = 0;
+    function tryNext() {
+      return imagePromise(urls[index]).catch(function (err) {
+        index++;
+        if (index >= urls.length) throw err;
+        return tryNext();
       });
-    });
+    }
+    return tryNext();
   }
-  function loadAtlasImage() {
+    function loadAtlasImage() {
     if (!TD.ASSET_ATLAS) return Promise.resolve(null);
     if (atlasImage) return Promise.resolve(atlasImage);
     return loadPreferredImage(TD.ASSET_ATLAS).then(function (img) {
